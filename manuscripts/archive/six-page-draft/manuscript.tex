@@ -1,0 +1,114 @@
+% !TeX program = pdflatex
+\documentclass[review,sort&compress,10pt]{elsarticle}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,graphicx,microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage[left=2cm,right=2cm,top=2cm,bottom=2cm]{geometry}
+\makeatletter
+\let\ps@pprintTitle\ps@plain
+\makeatother
+\begin{document}
+\begin{frontmatter}
+\title{Choosing how to transfer sparse clinical records: reconstruction fidelity, delivery time and recovery after interruption}
+\author[knust]{Philemon Rockson}
+\address[knust]{Department of Mathematics, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana}
+\begin{abstract}
+A research centre receiving clinical records needs to know which measurements will arrive, how accurately they can be recovered and how long delivery will take. We compared lossless formats, feature selection and learned representations using 790,215 hourly records from 20,336 intensive care patients. Transfers ran from a workstation to a university server in Kumasi, Ghana. With 65.05\% of cells missing, an 80\% hourly missingness threshold retained 13 of 40 predictors. Adding protection rules retained 28. Parquet reduced the 75.69 MB source file to 9.17 MB. At 16 components, an autoencoder reconstructed the observed values more accurately than principal component analysis ($R^2=0.907$ and $0.676$, respectively), but took longer to prepare for transfer. All 586 secure copy (SCP) package transfers passed remote checksum verification. Parquet ranked first in eight of eight fresh-data comparisons when each of seven delivery and information-preservation criteria received equal weight. In a separate four-block comparison, SCP was quicker for two smaller prepared archives on an uninterrupted link. When a 42.91 MB upload was interrupted halfway, rsync reached verified delivery sooner in all four pairs, with a median saving of 10.46 s. On this route, lossless columnar storage offered a practical starting point for fresh tables, while the ability to resume a partial upload mattered most for the larger interrupted transfer.
+\end{abstract}
+\begin{keyword}
+Clinical data transfer \sep Missing data \sep Dimensionality reduction \sep Lossless compression \sep Multi-criteria decision analysis \sep Interrupted transfers
+\end{keyword}
+\end{frontmatter}
+
+\section{Introduction}
+When a hospital sends a table of clinical observations to a research centre, the smallest file need not be the one the receiving analyst can use soonest. Some encodings take time to fit. Others omit infrequently measured laboratory variables, or recover only approximations to their recorded values. An interruption introduces a further cost if a large upload must begin again. These are distinct choices for a clinical research collaboration planning what to send to a computing centre in Ghana.
+
+Clinical preprocessing pipelines make the selection of fields and the treatment of missing values explicit \cite{Tang2020}. Columnar storage exploits repeated structure within fields and changes the balance between storage and processing cost \cite{Zeng2023,Liu2025}. Principal component analysis (PCA) and autoencoders offer another means of reducing dimension, with a reconstruction error that depends on the data and the latent dimension \cite{Jolliffe2016,Hinton2006}. None of these properties alone determines how quickly a receiving analyst obtains a usable table.
+
+We investigated three questions on a measured route to Kumasi. How much storage does feature selection save, and which measurements are lost? When preparation and recovery are included, do compact representations retain a delivery advantage? Finally, for a file already prepared, does the choice between SCP and rsync change when a transfer is interrupted?
+
+\section{Materials and methods}
+\subsection{Cohort, observation pattern and feature selection}
+We used Training Set A of the public PhysioNet/Computing in Cardiology Challenge 2019 \cite{Reyna2019}. The assembled table had 43 columns and 790,215 hourly records from 20,336 patients. The data originated in the public intensive care cohort. Kumasi was the receiving location for the transfer experiment.
+
+We profiled missingness and cardinality by field. For each numeric variable pair, excluding patient identifiers, we calculated Pearson's coefficient and Spearman's rank correlation on jointly observed rows. Absolute Pearson correlation of at least 0.95 flagged a pair for review. We compared the original table with seven feature-selection configurations, including hourly missingness thresholds of 80\%, 90\% and 95\%. At each threshold we compared filtering alone with rules that also considered coverage across patients and protected selected variables, including lactate. Retention was assessed against the original 40 predictors and their observed measurements.
+
+\subsection{Representations and information preservation}
+First we compared the source CSV, a rewritten CSV, gzip, Zstandard and Parquet as direct transfers. For approximate representations, numerical inputs were median-imputed and standardised. We kept the observation mask so that imputed cells did not contribute to the reported reconstruction error. PCA projected the standardised matrix onto its leading $k$ directions. A nonlinear autoencoder learnt an encoder and decoder with the same bottleneck dimensions, $k\in\{2,4,8,16\}$ where feasible. PCA ran on a CPU. The autoencoder used an NVIDIA Quadro P2000 Max-Q GPU, batches of 4,096, a fixed seed of 42 and Adam optimisation capped at 500 epochs. Training used an improvement tolerance of $10^{-4}$ and patience of 20 epochs. Encoding and receiver reconstruction ran on the CPU.
+
+For variable $j$, let $\Omega_j$ be its originally observed rows, $s_j$ its fitted scale and $\bar{x}_j$ its observed mean. We measured recovery on comparable scales using
+\[
+R^2_{\rm obs}=1-
+\frac{\sum_j \sum_{i\in\Omega_j}[(x_{ij}-\hat{x}_{ij})/s_j]^2}
+     {\sum_j \sum_{i\in\Omega_j}[(x_{ij}-\bar{x}_j)/s_j]^2}.
+\]
+We also measured the fraction of the five nearest neighbours shared before and after reconstruction, and counted originally in-range measurements that fell outside exploratory numerical limits after reconstruction. These endpoints assess different aspects of fidelity. Column retention was assessed separately because a reconstruction score computed on retained fields gives no penalty for an omitted field.
+
+\subsection{Delivery endpoints and paired transport comparison}
+A workstation sent files over an authenticated Secure Shell connection to a server at the Kwame Nkrumah University of Science and Technology (KNUST). In the initial direct-file benchmark, a first successful transfer of at most 10 s qualified the file for up to ten timing trials. Longer transfers were measured once. In the package experiment the receiver checked the transmitted archive against its SHA-256 checksum, unpacked it and recovered its contents. Time for an existing payload was estimated as
+\[
+ T_{\rm existing}=T_{\rm package}+T_{\rm transmit}+T_{\rm verify}
+                        +T_{\rm unpack}+T_{\rm recover}.
+\]
+Here the compressed file or encoded representation already exists. The fresh-data estimate adds initial compression or, for a learned representation, fitting and encoding for one delivery. Both estimates exclude initial source loading, general preprocessing and feature selection.
+
+Two paired follow-ups isolated the choice of transport. In the first, SCP and rsync each sent the same five direct files in four blocks. In the second, they each sent three prepared archives over an uninterrupted link and repeated the largest archive with a deliberate break after 21,452,800 bytes of the outgoing stream. Rsync retained the partial file for the retry \cite{TridgellMackerras1996}. Within a block, we calculated rsync time minus SCP time to verified publication at the receiver, including failed attempts and retry delays. We report the median of the four paired differences. This endpoint stops before unpacking and reconstruction.
+
+\subsection{Decision rule}
+Eligible packages were compared within each feature set, preparation scenario and fidelity requirement. We distinguished exact delivery of the source, exact delivery of selected fields and delivery allowing approximation. We ranked alternatives by the Technique for Order Preference by Similarity to Ideal Solution (TOPSIS) \cite{Hwang1981}. The primary comparison gave each of seven criteria weight $1/7$. Fewer transmitted bytes, shorter effective delivery time and fewer newly flagged range violations were preferred. Greater observed-value $R^2$, five-neighbour overlap, predictor retention and observed-measurement retention were preferred. After vector normalisation and weighting, the closeness score was $D_i^-/(D_i^++D_i^-)$, where $D_i^+$ and $D_i^-$ are distances to the favourable and unfavourable ideal points. Higher scores ranked first.
+
+\section{Results}
+\subsection{What was retained and what was sent}
+Missing cells accounted for 65.05\% of the source table. Of 861 numerical pairs, 820 supported correlation estimates. The other 41 included end-tidal carbon dioxide, which had no observations. Four pairs met the Pearson threshold. Haematocrit and haemoglobin, for example, had Pearson $r=0.9620$ and Spearman $\rho=0.9578$ across 68,504 paired rows. The direct and total bilirubin association was similarly strong ($r=0.9621$) but rested on only 892 pairs. Neither result alone justified discarding a field.
+
+Filtering at 80\% hourly missingness retained 13 of 40 predictors and reduced the rewritten CSV size by 34.02\%. With protection rules, 28 predictors remained and the saving fell to 14.28\%. At the 90\% threshold the two rules retained 19 and 31 predictors, respectively. Lossless encoding of the complete table offered a different trade-off. Snappy-compressed Parquet occupied 9.17 MB against 75.69 MB for the source CSV, saving 87.89\% without removing fields. In the paired follow-up, the median Parquet copy took 16.30 s with SCP and 16.17 s with rsync. Each transport was faster in two of the four blocks.
+
+\subsection{Reconstruction and delivery cost}
+On the original numerical feature set the autoencoder had the higher observed-value $R^2$ at every dimension (Fig.~\ref{fig:reconstruction}). At $k=16$, five-neighbour overlap was also higher for the autoencoder, 0.771 against 0.436 for PCA. A better overall reconstruction could still introduce more implausible individual values. At $k=8$, the autoencoder generated 54,805 new range flags against 10,179 for PCA.
+\begin{figure}[htbp]
+\centering\includegraphics[width=.72\linewidth]{reconstruction_r2.png}
+\caption{Reconstruction of originally observed values in the original feature set. Both methods used the same latent dimensions and the same observed-cell evaluation.}\label{fig:reconstruction}
+\end{figure}
+
+Table~\ref{tab:delivery} shows how initial preparation changed the comparison. At two components the autoencoder produced a smaller package than PCA, but the fresh-data estimate was 649.67 s against 25.15 s. All 586 SCP transfer trials passed the remote checksum check on their first attempt, and the receiver recovered all 82 feasible package configurations.
+\begin{table}[htbp]\centering
+\caption{Selected original-feature packages. Sizes include the archive and external checksum. Times estimate delivery through recovery for one model use.}\label{tab:delivery}
+\begin{tabular}{lrrr}\toprule
+Representation & Sent (decimal MB) & Existing payload (s) & Fresh data (s) \\ \midrule
+gzip & 14.54 & 22.79 & 27.16 \\
+Parquet & 7.61 & 28.67 & 29.72 \\
+PCA, $k=2$ & 7.32 & 21.41 & 25.15 \\
+Autoencoder, $k=2$ & 6.85 & 36.66 & 649.67 \\
+PCA, $k=16$ & 46.39 & 70.57 & 75.30 \\
+Autoencoder, $k=16$ & 42.91 & 56.51 & 390.79 \\ \bottomrule
+\end{tabular}
+\end{table}
+The 7.61 MB Parquet package contained a separately generated Zstandard-compressed Parquet payload. The 9.17 MB direct-file result used Snappy. Parquet ranked first under equal weights in all eight fresh-data groups that allowed approximation, scoring 0.991 on the original feature set. Gzip delivered that feature set sooner. For existing payloads, Parquet led five groups, gzip two and Zstandard one.
+
+\subsection{Effect of a broken connection}
+All 40 direct-file transfers in the paired follow-up passed verification. In the separate archive comparison all 24 uninterrupted deliveries succeeded on their first attempt, and all eight interrupted deliveries succeeded on their first retry. Table~\ref{tab:transport} shows why transport choice depended on the file and link condition. The largest consistent advantage occurred after interruption, when rsync reached verified publication sooner in all four blocks.
+\begin{table}[htbp]\centering
+\caption{Time to verified publication of prepared archives. Each row summarises four matched pairs. The last column is the median within-block difference (rsync minus SCP), calculated before aggregating across blocks.}\label{tab:transport}
+\begin{tabular}{llrrr}\toprule
+Archive & Link condition & Median SCP (s) & Median rsync (s) & Paired difference (s) \\ \midrule
+Parquet & Uninterrupted & 7.87 & 9.19 & $+1.09$ \\
+gzip & Uninterrupted & 9.34 & 11.31 & $+0.46$ \\
+Autoencoder, $k=16$ & Uninterrupted & 21.54 & 21.35 & $-1.06$ \\
+Autoencoder, $k=16$ & Interrupted & 35.66 & 25.43 & $-10.46$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+For a research team receiving a fresh clinical table, choosing a representation had consequences beyond the time spent copying bytes. Parquet preserved the original fields and performed well across the seven criteria. If elapsed time alone determined the choice for the original table, gzip had a shorter estimated delivery through recovery. The distinction matters when a centre promises both a delivery deadline and access to all recorded measurements.
+
+An autoencoder offered a benefit when approximation was acceptable and reconstruction quality carried particular weight. That benefit was clearest at 16 dimensions, but it did not eliminate the cost of fitting or establish that reconstructed observations would support the same clinical decisions. The differing counts of range violations illustrate why a review of individual variables should accompany aggregate error measures. Similarly, a rare laboratory test can matter to a receiving analyst despite occupying few observed cells. Agreeing on required fields before transfer is consequential even when the selected file can be recovered exactly.
+
+The recovery experiment identified a narrower decision. SCP reached verified publication sooner for the two smaller prepared archives on the uninterrupted route. For the 42.91 MB archive, retaining the partial copy allowed rsync to complete the interrupted delivery sooner in every block. These comparisons used one public cohort, one route to KNUST, four paired blocks and a single interruption point. Network load could change between successive transfers. The fitting times also reflect different hardware for the two methods. The experiment evaluated reconstruction within the study cohort and included no independent clinical validation or downstream patient-level prediction test.
+
+\section{Conclusion}
+For fresh tables on the route studied, Parquet provided a lossless starting point that balanced size, delivery time and preservation. When choosing between PCA and an autoencoder, the receiver's tolerance for reconstruction error and the availability of an existing payload changed the practical cost. For an already prepared archive, the paired measurements favoured SCP for the two smaller uninterrupted transfers and rsync for recovery of the larger interrupted upload.
+
+\section*{Data availability}
+Training Set A is publicly available through the PhysioNet/Computing in Cardiology Challenge 2019 data release \cite{Reyna2019}.
+\input{references}
+\end{document}

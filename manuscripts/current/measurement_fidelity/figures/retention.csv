@@ -1,0 +1,9 @@
+selection,numeric,observed_pct,observations
+original,37,100.0,7907486
+FS_00_no_missingness_filter,36,100.0,7907486
+FS_80_clinical_review,25,94.50114739374816,7472665
+FS_80_missingness,10,83.00926489152178,6563946
+FS_90_clinical_review,28,98.1072366109785,7757816
+FS_90_missingness,16,90.10002673416052,7124647
+FS_95_clinical_review,29,98.98346958818516,7827104
+FS_95_missingness,26,97.6585605083588,7722337

@@ -1,0 +1,14 @@
+# Review of the two thesis-derived articles
+
+The thesis supports two original-research articles. The shared element is the PhysioNet cohort. The first article evaluates recorded cells and hourly observation vectors. The second evaluates files, package configurations and paired network transfers. A reader can understand and evaluate either experiment on its own. Both articles identify the thesis and the related analysis. Editors considering either article should receive the companion draft and the thesis citation or repository link when available. [ICMJE guidance on overlapping publications](https://www.icmje.org/recommendations/browse/publishing-and-editorial-issues/overlapping-publications.html)
+
+| Article | Primary evidence | Claim supported | Limit on the claim |
+|---|---|---|---|
+| Measurement fidelity | Paired observations, retained-field counts, original observation masks, reconstruction errors, sampled distances and newly flagged values | How much of this hourly table survives selection and reconstruction | No independent clinical validation or held-out patient prediction |
+| Verified delivery | 586 measured SCP trials, 40 paired-study direct transfers and 32 paired-study archive deliveries | When representation, endpoint and receiver state changed the observed delivery time | One route, four paired blocks per condition and one interrupted archive size |
+
+Both articles use descriptive titles, abstracts that describe the question, methods and findings, introductions that distinguish current work from the question studied, methods, results, discussion, limitations, references and a data availability statement. The gap in the first article follows recent work on evaluating imputation under realistic missingness. The second draws on current work in analytical storage, managed transfer and delta synchronisation. The two articles share no figures or results tables. [ICMJE manuscript preparation guidance](https://www.icmje.org/recommendations/browse/manuscript-preparation/preparing-for-submission.html)
+
+The supplied Elsevier class is used in A4 review layout. No target journal was specified. Before submission, the author should confirm journal fit and length limits, authorship and correspondence details, funding, competing interests, data-use or ethics wording, and the journal’s required disclosure of AI-assisted writing. Neither paper claims submission, funding, clinical approval or publication of the companion.
+
+Each article directory contains its editable LaTeX source, references, compiled PDF and three EPS figures. The corresponding vector PDFs were converted from the EPS files for pdfLaTeX. Each figures directory contains the plotting data and an R script. To regenerate the graphics, run `Rscript plot.R` there with R and Ghostscript installed. Compile `manuscript.tex` twice with pdfLaTeX. The archived six-page combined article is an earlier working draft.

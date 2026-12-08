@@ -1,0 +1,170 @@
+% !TeX program = pdflatex
+\documentclass[review,12pt,sort&compress]{elsarticle}
+\usepackage[a4paper,hmargin=27mm,vmargin=27mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,graphicx,microtype}
+\usepackage[hidelinks]{hyperref}
+\makeatletter
+\let\ps@pprintTitle\ps@plain
+\makeatother
+\newcommand{\plotfile}[1]{\ifnum\pdfoutput>0 \includegraphics[width=\linewidth]{figures/#1.pdf}\else \includegraphics[width=\linewidth]{figures/#1.eps}\fi}
+\begin{document}
+\begin{frontmatter}
+\title{Time to verified receipt of clinical research files: paired SCP and rsync measurements on a university route in Ghana}
+\author[knust]{Philemon Rockson}
+\address[knust]{Department of Mathematics, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana}
+\begin{abstract}
+\textbf{Objective.} To determine when file representation, initial preparation and recovery from a broken connection change the time needed to deliver a usable clinical research file.
+\textbf{Methods.} A workstation sent representations of one public intensive care cohort to a server in Kumasi. We distinguished direct file copy, availability of a checksum-verified archive, and recovery of the table. Two four-block experiments compared secure copy (SCP) with rsync on five direct files and three prepared archives. The largest archive was also interrupted halfway through the outgoing stream.
+\textbf{Results.} Direct Parquet occupied 9.17 MB against 75.69 MB for the source CSV. All 40 paired direct transfers succeeded on the first attempt. Parquet led the three-format ranking under both transports. Across 82 package configurations, all 586 SCP trials passed remote verification. For fresh original data, gzip required an estimated 27.16 s through recovery and Parquet 29.72 s, although Parquet ranked first when seven criteria received equal weight. SCP reached verified receipt sooner for the smaller prepared archives in the uninterrupted comparison. After interruption of the 42.91 MB archive, rsync finished sooner in all four blocks, by 7.66--13.89 s (median 10.46 s).
+\textbf{Conclusion.} On this route, the choice of representation had a clear effect on first-copy time. Retaining partial data at the receiver changed the preferred transport for the larger interrupted upload. The endpoint and the state of the file at the sender should accompany any timing claim.
+\end{abstract}
+\begin{keyword}Verified file transfer \sep Research data infrastructure \sep Parquet \sep Secure copy \sep rsync \sep Interrupted uploads \end{keyword}
+\end{frontmatter}
+
+\section{Introduction}
+A receiving analyst may ask when a research table will be ready to use. A sender can give several plausible answers: when the copy command exits, when the server confirms receipt of the expected bytes, or when a reconstructed table is available for analysis. These times can be close for a small file. They can differ appreciably when creating a payload requires a fitted model, or when the connection fails partway through an upload.
+
+Recent work helps explain why the distinction matters. Liu and colleagues compared Arrow, Parquet and ORC as representations within analytical database systems and found that suitability depended on the operation under consideration \cite{Liu2025}. Zheng and colleagues showed that dividing very large scientific files into chunks can accelerate both movement and integrity checking in Globus \cite{Zheng2024}. The former describes how a format behaves in an analytical system. The latter examines managed transfers at scales extending to terabytes. Neither setting directly gives a receiving university a time budget for preparing and verifying a modest clinical research file on its own route.
+
+File synchronisation research addresses a related question from the receiver's side. Rsync can use data already present at the destination to reduce what must be sent \cite{TridgellMackerras1996}. Recent work such as ParaSync improves the parallelism of delta generation and reconstruction \cite{ParaSync}. When the receiving directory is empty, there is no previous copy to exploit. A connection failure can create that opportunity within the first upload if a partial file is retained. Whether it saves elapsed time depends on the size of the remaining work and the overhead of establishing and checking the transfer.
+
+We studied these questions on a workstation-to-university route terminating in Kumasi, Ghana. The scientific file was fixed so that the comparison could vary its representation and the means of sending it. We first assessed time and size across representations. We then paired the transport measurements within blocks, with one deliberate interruption condition. The question was operational: which choice made a verified file or a recovered table available sooner, under the conditions actually observed?
+
+\section{Materials and methods}
+\subsection{Source file and receiver}
+The input was an hourly clinical table assembled from Training Set A of the public PhysioNet sepsis challenge \cite{Reyna2019}. It contained 790,215 rows from 20,336 patients. A sending workstation represented a clinical data source. The receiving server was at the Kwame Nkrumah University of Science and Technology (KNUST). No patient recruitment or measurement of a live Ghanaian hospital link was involved. All sizes are decimal megabytes and all elapsed times are wall-clock seconds unless otherwise indicated.
+
+The source CSV was retained as a byte-for-byte reference. A second CSV was written from the loaded table. The remaining direct files used gzip-compressed CSV, Zstandard-compressed CSV and Parquet. The rewritten CSV mattered because a change of writer can change the number of transmitted bytes even without dimensionality reduction. For the package experiments, archive contents included the representation, its manifest and its integrity information. An external checksum sidecar added to the transmitted size. When the representation required a decoder, the receiving process had access to the information needed to reconstruct the table.
+
+\subsection{Endpoints and repetitions}
+Table~\ref{tab:endpoints} defines the clock stops. For the initial direct benchmark, copying was repeated up to ten times if the first successful transfer required at most ten seconds. One successful observation was kept for a slower first transfer. Consequently the direct benchmark supplied unequal replication. We use its timings to describe the original operating conditions and interpret transport differences principally from the separately balanced follow-ups.
+
+\begin{table}[htbp]\centering
+\caption{Timed work at three endpoints. A pre-existing file is assumed in the first two rows.}\label{tab:endpoints}
+\begin{tabular}{@{}p{.24\linewidth}p{.67\linewidth}@{}}\toprule Endpoint & Work included \\\midrule
+Successful copy & Elapsed time for the successful send operation. A preceding failed attempt is accounted for separately. \\
+Verified receipt & From the first attempt until the receiver accepts and publishes the verified file. Includes setup, any failed attempt and delay, the successful copy and remote verification. \\
+Recovered table & Package handling, transmission, checksum checks, archive extraction and decompression or reconstruction. Initial preparation is allocated according to the stated scenario. \\\bottomrule\end{tabular}
+\end{table}
+
+The existing-payload scenario starts with an encoded or compressed representation ready for packaging. For each alternative we estimated
+\[
+ T_{\rm existing}=T_{\rm package}+T_{\rm transmit}+T_{\rm verify}
+                    +T_{\rm unpack}+T_{\rm recover}.
+\]
+The estimate combines separately measured operations. Only the decompression or decoding appropriate to the chosen representation is charged. For fresh tables the initial creation of that representation is added. For a learned representation this includes fitting and encoding, with one model use in the primary analysis. General preprocessing, source loading and feature selection precede both scenarios. A prepared archive in the paired transport experiment is further along than an existing payload: the archive is already assembled and its experimental clock stops at verified receipt.
+
+\subsection{Paired direct-file and archive experiments}
+In the direct study each transport sent each of five already prepared files once per block. Four blocks produced 40 scheduled transfers. The file order rotated, and each transport went first twice per file. Every new delivery used a fresh destination and remote SHA-256 verification. Packaging measurements were taken from the original direct benchmark because repeating a network copy does not require creating the same file again.
+
+In the archive study we selected the 7.61 MB Parquet, 14.54 MB gzip and 42.91 MB sixteen-component autoencoder (AE-16) archives. Each of four blocks included a clean delivery by each transport for all three files and a second condition for AE-16 with one forced interruption. The archive and sidecar digests identified the same prepared bytes across methods. For each condition two blocks were SCP-first and two were rsync-first. This arrangement reduces, but cannot eliminate, the effect of changing link conditions between the two transfers.
+
+In an interrupted trial the outgoing copy stream was closed after forwarding 21,452,800 bytes, half of the archive. The counter preceded SSH encryption and recorded stream progress. It therefore specified an intervention rather than a measurement of physical wire traffic or durable bytes at the receiver. Both methods were allowed three attempts and the initial retry delay was two seconds. SCP restarted the copy. Rsync could reuse partial data retained at the receiving end. Each subsequent trial began with a fresh destination. This design examines recovery within an upload, rather than distributing a sequence of edited versions of a file.
+
+\subsection{Paired estimator and integrity checks}
+For file $f$, condition $c$ and block $b$, let $t_{fcb}^{R}$ and $t_{fcb}^{S}$ be times to the same endpoint for rsync and SCP respectively. We report
+\[
+ d_{fcb}=t_{fcb}^{R}-t_{fcb}^{S},\qquad
+ \widetilde d_{fc}=\operatorname{median}_{b=1,\ldots,4}(d_{fcb}).
+\]
+A negative value favours rsync. For four pairs the median is the mean of the two central ordered differences. This operation removes a common block shift before summarising differences. Subtracting independent medians of the two columns need not give the same number. We show the individual contrasts where possible. Four blocks cannot establish a general distribution of performance across days or routes.
+
+For direct copy-speed comparisons, a matched pair required both scheduled transfers to pass verification on their first attempt. For the deliberately interrupted condition a retry was part of the protocol. The relevant success criterion was verified delivery after the specified break, and time elapsed before the retry was included in its endpoint. All scheduled transfers contributed to the reported completion counts. A repeated performance trial and a retry within a trial had separate denominators.
+
+\subsection{Decision analysis}
+For each transport we ranked the three compressed direct formats by percentage size reduction, mean packaging time and mean successful copy time under equal weights. Size and packaging evidence were common across the two transport rankings. The copy means came from the corresponding verified direct-file pairs. We used vector-normalised TOPSIS, the Technique for Order Preference by Similarity to Ideal Solution \cite{Hwang1981}. Relative closeness is the distance to the least favourable ideal divided by the sum of distances to both ideals. It is a within-comparison score.
+
+A second analysis ranked complete-package alternatives using the SCP measurements for eight original or selected feature configurations. The primary weights were $1/7$ for transmitted bytes, effective delivery time, observed-value reconstruction $R^2$, five-neighbour overlap, predictor retention, observed-measurement retention and newly flagged range violations. We minimised bytes, time and violations and maximised the other four criteria. Eligibility distinguished exact source delivery, exact delivery of selected fields and delivery allowing approximation. The rsync experiments did not cover all 82 package configurations and thus support only the narrower rsync comparisons reported here.
+
+\section{Results}
+\subsection{Representation changed the direct-file benchmark}
+The original CSV occupied 75.69 MB. Rewriting the table expanded it to 77.55 MB, a negative size reduction of 2.46\%. In contrast, the three compressed direct representations ranged from 9.17 to 14.67 MB (Table~\ref{tab:format}). The smaller Parquet file also took less time to produce on this workstation. Even an idealised payload-only time would depend on a rate assumption: 9,166,970 bytes correspond to 0.733 s at a fixed 100 Mbit/s. That calculation excludes protocol work, variability and receiver operations, and the measured copy times were substantially longer.
+
+\begin{table}[htbp]\centering
+\caption{Initial direct-file benchmark. Preparation and successful SCP times are means in seconds; $n$ counts successful copy trials.}\label{tab:format}
+\begin{tabular}{@{}lrrrr@{}}\toprule File & Size (MB) & Preparation & Copy & $n$ \\\midrule
+Source CSV &75.69&0.00&32.42&1 \\ Rewritten CSV &77.55&18.47&36.48&1 \\
+gzip &14.57&21.92&9.09&10 \\ Parquet &9.17&0.61&7.72&10 \\
+Zstandard &14.67&17.60&7.97&10 \\\bottomrule\end{tabular}
+\end{table}
+
+The 40 direct-file transfers in the paired follow-up all passed remote verification on their first attempt. For Parquet, the median successful copies were 16.30 s under SCP and 16.17 s under rsync. Each method won two blocks on that endpoint. The absolute copy times differed from the original benchmark, even for the same representation. A route should therefore be measured under both candidate transports in a common design before attributing a timing difference to the command used.
+
+\subsection{What pairing revealed}
+Figure~\ref{fig:direct} shows the paired differences in time to verified receipt. The source CSV produced the most striking change of direction within a file. Three blocks favoured rsync, by about 14--19 s. The fourth favoured SCP by nearly 87 s. At the successful-copy endpoint the separate medians were 70.59 s for SCP and 92.77 s for rsync. Yet the median matched copy difference favoured rsync by 12.94 s. The discrepancy is an observed consequence of conditioning on the block; it does not require assuming that one of the two summary statistics was calculated incorrectly.
+
+\begin{figure}[htbp]\centering\plotfile{direct_paired}
+\caption{Matched differences in seconds to verified receipt of the five direct files. Each open circle represents one block and each diamond the median of four differences. Negative values favour rsync.}\label{fig:direct}\end{figure}
+
+\begin{table}[htbp]\centering
+\caption{Direct files on the paired route. The middle columns give median successful copy times. The final columns give medians of within-block differences in seconds, rsync minus SCP.}\label{tab:paired}
+\begin{tabular}{@{}lrrrr@{}}\toprule &\multicolumn{2}{c}{Copy (s)}&\multicolumn{2}{c}{Paired difference (s)}\\
+File & SCP & rsync & Copy & Verified \\\midrule
+Source CSV &70.59&92.77&$-12.94$&$-16.35$ \\
+Rewritten CSV &73.48&81.49&$+7.24$&$+6.73$ \\
+gzip &27.77&26.12&$-1.65$&$-3.68$ \\
+Parquet &16.30&16.17&$-0.13$&$-2.32$ \\
+Zstandard &23.11&21.29&$+0.19$&$-0.27$ \\\bottomrule\end{tabular}
+\end{table}
+
+For the rewritten CSV the median difference in verified receipt favoured SCP by 6.73 s. For Zstandard the typical copy difference and verified-receipt difference had opposite signs, both below one second in magnitude (Table~\ref{tab:paired}). Time outside the successful copy therefore mattered even when no retry was needed. None of the compressed formats produced a four-block sweep for either transport on successful copy time.
+
+The equal-weight direct-format ranking was more stable. Parquet scored 1.000 under each transport, combining the greatest size saving with the lowest preparation and mean copy times among the three alternatives. Zstandard ranked second, at 0.284 for SCP and 0.264 for rsync; gzip ranked third at approximately 0.001 for each. A score of one is possible when the same candidate attains the favourable ideal on every criterion. It does not mean that Parquet copied instantaneously or that the two transports had equal measured times.
+
+\subsection{The cost of making a payload}
+Across the original package experiment, 586 SCP trials passed remote checksum verification on their first attempt. The receiver recovered all 82 feasible configurations. Figure~\ref{fig:scope} places the fresh-data estimate and existing-payload estimate side by side for each original-feature representation. The ratio between the two times determines the segment length on the logarithmic axis. The largest relative shifts came from the learned nonlinear representations.
+
+\begin{figure}[htbp]\centering\plotfile{delivery_scope}
+\caption{Time estimates through receiver recovery on the original feature set, with a single model use. Each segment joins two preparation scenarios for the same package. The horizontal axis is logarithmic. AE denotes autoencoder and PCA denotes principal component analysis.}\label{fig:scope}\end{figure}
+
+The two-component autoencoder archive required 6.85 MB compared with 7.32 MB for two-component PCA. For an existing payload, the delivery-through-recovery estimates were 36.66 and 21.41 s respectively. For fresh data the corresponding estimates rose to 649.67 and 25.15 s. The smaller transmitted size offered little guidance on the relative preparation burden. The autoencoder fit ran on a GPU and PCA ran on a CPU, so these are costs of the deployed configurations and do not isolate a hardware effect.
+
+A second example concerned lossless storage. The direct Parquet used Snappy compression and occupied 9.17 MB. The packaged variant used a separately produced Zstandard-compressed Parquet payload of 7,582,968 bytes. The tar archive, plus its external checksum, required 7,608,446 transmitted bytes. Applying the smaller figure to the direct-file timing would pair the size of one encoding with the copy time of another.
+
+For fresh original data the estimated times through recovery were 27.16 s for gzip and 29.72 s for Parquet. Nevertheless Parquet ranked first among loss-tolerant alternatives in all eight fresh-data groups under the seven equal weights. Its score in the original group was 0.991. For existing payloads, Parquet led five groups, gzip two and Zstandard one. In a transfer-priority sensitivity comparison the two-component autoencoder led the 95\% protected existing-payload group. The alternatives and fidelity requirement within each group determine the ideal points. Scores from different groups cannot be read as absolute utilities on a common scale.
+
+\subsection{Recovery of an interrupted prepared archive}
+All 24 uninterrupted archive deliveries succeeded on their first attempt. Both methods completed all eight interrupted deliveries on the first retry, giving 40 attempts for 32 deliveries. A success count alone would have produced a tie. Figure~\ref{fig:archive} shows how the timing conclusions changed with archive and condition.
+
+\begin{figure}[htbp]\centering\plotfile{archive_paired}
+\caption{Within-block differences in time to verified publication of prepared archives. AE-16 is the 42.91 MB archive. Only the row labelled ``break'' includes a deliberately interrupted first attempt.}\label{fig:archive}\end{figure}
+
+\begin{table}[htbp]\centering
+\caption{Prepared archive time to verified receipt (seconds). Each condition contains four matched pairs. The difference is computed within pairs before taking the median.}\label{tab:archive}
+\begin{tabular}{@{}llrrr@{}}\toprule Archive & Condition & SCP & rsync & Difference \\\midrule
+Parquet & Clean & 7.87 & 9.19 & $+1.09$ \\
+gzip & Clean & 9.34 & 11.31 & $+0.46$ \\
+AE-16 & Clean & 21.54 & 21.35 & $-1.06$ \\
+AE-16 & Interrupted & 35.66 & 25.43 & $-10.46$ \\\bottomrule\end{tabular}
+\end{table}
+
+SCP reached verified receipt sooner in three of four clean Parquet blocks and all four clean gzip blocks. The absolute median advantages were 1.09 and 0.46 s. For clean AE-16 the median advantage went to rsync by 1.06 s. After interruption rsync won all four blocks, by 8.90, 7.66, 13.89 and 12.03 s in block order. Its advantage was larger than any clean AE-16 paired advantage (Table~\ref{tab:archive}).
+
+The trial records locate much of this difference in the successful retry. Median backoff was approximately 2.00 s for both transports. The median successful send within the interrupted trials took 19.84 s for SCP and 10.97 s for rsync. Failed-attempt durations also varied, with medians of 11.71 and 10.38 s respectively. These component medians describe where time was spent, but their differences need not add to the median paired advantage. The endpoint in Table~\ref{tab:archive} uses the full observed wall clock for each trial.
+
+\section{Discussion}
+A research centre arranging a one-off upload needs to decide first what already exists. The original table, an encoded payload and a verified archive represent three different starting states. On the KNUST route, Parquet gave the shortest mean copy among the compressed direct files under both transports. For an already assembled small archive, SCP usually reached verified receipt sooner. For a large interrupted upload, rsync's ability to retain partial work became valuable. These findings are compatible because they concern different starting states and clock stops.
+
+\subsection{What can be attributed to representation and to transport}
+Choosing a smaller representation changes the number of bytes at issue before the first connection is made. The contrast was especially clear between the source CSV and the compressed files. The time saving was less predictable when comparing two transports on the same compressed file. For Parquet the paired median copy difference was just 0.13 s, and the sign varied by block. This makes a stronger case for a format decision than for preferring one direct-copy command on every clean transfer.
+
+The publish-and-verify endpoint also places an upper bound on what a change of copy mechanism alone can achieve. Each transfer still required setup and validation. Research on large-file movement shows that integrity checking can itself be engineered and overlapped with transfer \cite{Zheng2024}. Our measurements charged the checks as performed on this installation. Another receiving server or a different verification workflow would change the fixed costs, especially for the smaller archives.
+
+\subsection{What the interruption experiment identifies}
+Our controlled interruption made the state of the receiver part of the experimental condition. In a clean delivery it had no earlier copy. In an interrupted delivery it might hold a useful prefix. The shorter rsync retries are consistent with the opportunity to reuse received data. We did not count reused blocks or bytes at the physical network interface, so the stream threshold cannot establish the exact bandwidth saving. Contemporary synchronisation research isolates computational work within matching and reconstruction \cite{ParaSync}. Here the measured advantage includes the consequences of that receiver state across the whole application-level delivery.
+
+The result supports a conditional choice for a similar route. For the two smaller ready-made archives on a stable connection, the observed paired medians favoured SCP. For the large archive with a halfway interruption, retaining a partial copy with rsync saved time in each trial. A poor connection alone does not specify how much could be recovered: a drop near the start leaves little material to reuse, whereas a late drop may leave much more. Only the halfway condition was tested.
+
+\subsection{Scope and uncertainty}
+This was a route-specific benchmark using a single public cohort and a university receiver. The original policy of repeating fast transfers more often limited direct precision for slow transfers. The paired follow-ups corrected the imbalance in scheduled replication, but supplied just four blocks for each comparison. Transfers within a block were sequential. A sudden change in load could affect one method more than the other, as the source CSV illustrates. The archive experiment occupied one short measurement window, and the direct-file follow-up ran on a different day. Between-study absolute times cannot be treated as simultaneous measurements.
+
+The deliberate break was applied to one archive size and one stream position. Neither a field rate of interruptions nor the probability of successful delivery under repeated outages was estimated. Further measurements could repeat the same schedule across times of day and hospital routes, vary the break point, record interface traffic and include receiver disk load. Those additions would help distinguish what is specific to this installation from what transfers to other research collaborations.
+
+\section{Conclusion}
+For the studied route, lossless Parquet provided a favourable direct-file benchmark. The best seven-criterion fresh-data ranking and the shortest time through recovery could favour different representations. Comparing already prepared archives within blocks showed a small clean-link advantage for SCP on the two smaller files and a larger, consistent advantage for rsync after interruption of the 42.91 MB upload. Specifying the preparation state, receiving endpoint and retry condition makes those conclusions usable.
+
+\section*{Data availability and study provenance}
+The underlying clinical records are available through PhysioNet \cite{Reyna2019}. The accompanying paired trial tables report file-level timings and contain no patient measurements. This work derives from the author's KNUST thesis. A companion study of the same source cohort examines measurement retention and reconstruction fidelity.
+\input{references}
+\end{document}

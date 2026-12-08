@@ -1,0 +1,152 @@
+% !TeX program = pdflatex
+\documentclass[review,12pt,sort&compress]{elsarticle}
+\usepackage[a4paper,hmargin=27mm,vmargin=27mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,graphicx,microtype}
+\usepackage[hidelinks]{hyperref}
+\makeatletter
+\let\ps@pprintTitle\ps@plain
+\makeatother
+\newcommand{\plotfile}[1]{\ifnum\pdfoutput>0 \includegraphics[width=\linewidth]{figures/#1.pdf}\else \includegraphics[width=\linewidth]{figures/#1.eps}\fi}
+\begin{document}
+\begin{frontmatter}
+\title{Which observations survive dimensionality reduction? A fidelity study of sparse intensive care records}
+\author[knust]{Philemon Rockson}
+\author[knust]{Gabriel Obed Fosu}
+\author[knust]{Fredrick Asenso Wireko}
+\author[knust]{Peter Amoako-Yirenkyi}
+\address[knust]{Department of Mathematics, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana}
+\begin{abstract}
+Preparing intensive care records for exchange can remove measurements when fields are excluded and alter recorded values when retained fields are reconstructed. We examined both forms of loss in 790,215 hourly records from 20,336 patients in the public PhysioNet sepsis challenge cohort. At an 80\% hourly missingness threshold, filtering alone retained 13 of 40 candidate predictors and 83.01\% of the originally observed numerical measurements. A rule that also considered patient coverage and explicitly retained lactate preserved 28 predictors and 94.50\% of those measurements. We then compared principal component analysis (PCA) with a nonlinear autoencoder at matched latent dimensions, assessing reconstruction against the values originally observed. On the original feature set at 16 components, the autoencoder recovered more observed variation than PCA ($R^2=0.907$ versus $0.676$) and preserved a larger share of each record's five nearest neighbours (77.1\% versus 43.6\%). At eight components, however, the autoencoder moved 54,805 originally in-range values outside the exploratory bounds, compared with 10,179 for PCA. These findings show why an assessment of fidelity must account for the measurements lost during selection as well as errors in the values that reach the receiving analyst.
+\end{abstract}
+\begin{keyword}Clinical data quality \sep Missing measurements \sep Autoencoders \sep Neighbourhood preservation \sep Dimensionality reduction \end{keyword}
+\end{frontmatter}
+
+\section{Introduction}
+An intensive care table may contain a heart rate for almost every hourly record and a lactate result for only a small fraction. Dropping lactate will introduce few changes in a count of populated cells. It will, however, remove every lactate measurement available to the receiving analyst. A numerical encoder poses a different problem. It can keep a place for lactate in the recovered table while altering the values in that column. For a team sharing clinical records for secondary research, a single measure of how much the table has shrunk gives little guidance on either loss.
+
+Work on electronic health record preprocessing has made variable selection and the handling of irregular observations more reproducible \cite{Tang2020}. Recent benchmarks have also shown how the evaluation depends on what is hidden. Toye and colleagues compared imputation under several missingness mechanisms in glucose and heart-rate series \cite{Toye}. Poette and colleagues used masking patterns inspired by intensive care monitoring to test how well imputation methods recover deliberately withheld values \cite{Poette}. Those designs provide a known value against which to score a prediction. In a table assembled for exchange, a never-recorded result has no such reference. The values that must survive an encode--decode operation are the ones the sending team actually holds.
+
+Nonlinear encoders can represent structure beyond a linear subspace \cite{Hinton2006}. Merkelbach and colleagues used a recurrent autoencoder to identify intensive care patient subgroups from longitudinal records \cite{Merkelbach}. That target concerns groups of patients; our target is the recovery of observed measurements in individual rows. This flexibility is attractive for clinical tables on which a small number of principal components accounts for only part of the variation. A lower global reconstruction error, however, need not preserve the closest observations or prevent an individual measurement from crossing a numerical plausibility bound. Conversely, a perfectly recovered subset may convey very little about a field excluded before fitting. Published imputation and representation studies provide methods for these tasks but leave an operational question for this cohort: what is lost at selection and what further changes when the surviving values are encoded?
+
+We evaluated the two decisions in sequence. First, we counted both the fields retained and the observations carried by those fields. Second, we reconstructed the same retained numerical matrix at matched dimensions and examined fidelity at the levels of cells, distances and neighbourhoods. We treated the recorded table as the reference. The unit of reconstruction was an hourly record, and the endpoint was recovery of recorded data for research use.
+
+\section{Materials and methods}
+\subsection{Cohort and units of analysis}
+Training Set A of the PhysioNet/Computing in Cardiology Challenge 2019 supplied the source records \cite{Reyna2019,Reyna2020}. The assembled data comprised 20,336 patient stays and 790,215 patient-hours. A patient identifier linked rows within a stay. An hourly index preserved their order. The sepsis label was carried as a structural field and did not serve as a training target. The analysis used the public cohort. It did not collect data from patients at the university in Ghana.
+
+There were 43 columns after assembly and 40 candidate predictors after setting aside the three structural fields. Some predictors passed through the representation directly. We used the study's numerical reference of 37 fields to measure numerical feature and observation retention. We kept the counts of candidate predictors and numerical fields separate throughout. For example, reporting ten retained numerical fields over the denominator of 40 candidates would misstate the numerical retention fraction.
+
+\subsection{Observation profile and paired association}
+Write $m_{ij}=1$ when variable $j$ was recorded on hourly row $i$, and zero otherwise. With $n$ rows and $P$ patients, hourly missingness $h_j$ and patient coverage $c_j$ were
+\[
+ h_j=1-\frac{1}{n}\sum_i m_{ij},\qquad
+ c_j=\frac1P\sum_{u=1}^P \mathbf 1\!\left(\sum_{i: u(i)=u}m_{ij}>0\right).
+\]
+The first weights each patient-hour equally. The second credits a stay once regardless of how many times the field was measured. Two fields with the same hourly missingness can consequently have different coverage if one was measured repeatedly in a few long stays and the other once in many stays.
+
+We checked variation and duplicate columns before interpreting correlations. For each non-identifier numerical pair we used the rows observed for both variables. We calculated Pearson correlation on their values and Spearman correlation on their within-pair ranks, averaging tied ranks. A pair required at least three observations and variation in both fields. An absolute Pearson coefficient of at least 0.95 flagged a pair for review. The recorded analysis kept the flagged fields. A coefficient and its paired count were reported together because the available sample varied substantially across laboratory and monitoring variables.
+
+\subsection{Selection rules and denominators}
+We considered hourly missingness limits of 80\%, 90\% and 95\%. The corresponding protected rule also considered whether a field had been measured in at least 75\% of patients and explicitly protected lactate. A further comparison applied no hourly cutoff after checks for constant or duplicate fields. These are reproducible retention rules. The protection criteria were defined for this experiment. Independent clinicians did not validate the resulting subsets.
+
+For a retained numerical set $S$ and full numerical reference $J$, we used
+\[
+ F(S)=\frac{|S\cap J|}{|J|},\qquad
+ M(S)=\frac{\sum_{j\in S\cap J}\sum_i m_{ij}}
+             {\sum_{j\in J}\sum_i m_{ij}} .
+\]
+The first quantity credits each reference field once. The second credits each observed cell once. Neither gives an infrequently ordered test a weight based on its importance to a particular analysis. We therefore also report the candidate count and use individual variables to interpret these summary measures.
+
+\subsection{Linear and nonlinear reconstruction}
+The numerical input for fitting required a value at each position. Median imputation supplied those inputs where observations were missing, and each fitted field was centred and scaled. We kept the original mask separately. Identifiers, time and designated pass-through fields remained available for reassembly. The mask allowed evaluation on the source observations even though the fitting matrix included imputed entries. Constant or unavailable directions did not justify an additional fitted dimension.
+
+For a standardised matrix $Z$, PCA used the leading right singular directions $V_k$. The score matrix was $ZV_k$, with reconstruction $ZV_k V_k^\mathsf{T}$ \cite{Jolliffe2016}. The autoencoder used hidden layers of 32 units either side of a bottleneck of width $k$, with an encoder mapping a row into latent space and a decoder mapping it back into its input space. Both methods used the same feasible widths from $2,4,8,16$. The encoded rows, fitted inverse transformation, field order and observation mask were available for reconstruction. Neither model used the preceding hour as an input.
+
+PCA ran on the CPU. Autoencoder fitting used Adam with 32-bit arithmetic on an NVIDIA Quadro P2000 Max-Q GPU, a batch size of 4,096 and seed 42. The training-loss improvement tolerance was $10^{-4}$, with patience of 20 epochs and a maximum of 500. Each epoch visited the training rows once. Encoding and reconstruction used the CPU. For the original feature set, the four fits ended at 404, 260, 273 and 179 epochs in increasing order of bottleneck width. This is a within-cohort description of reconstruction; the same patients were not used to claim an estimate of out-of-sample predictive performance.
+
+\subsection{Error, geometry and screening}
+Let $\Omega_j$ denote the rows with an observed value of field $j$, $s_j$ the fitted scale and $\bar x_j$ its observed mean. We assessed the fraction of observed standardised variation recovered as
+\[
+ R^2_{\rm obs}=1-
+ \frac{\sum_j\sum_{i\in\Omega_j}[(x_{ij}-\hat x_{ij})/s_j]^2}
+ {\sum_j\sum_{i\in\Omega_j}[(x_{ij}-\bar x_j)/s_j]^2}.
+\]
+The evaluation denominator is based on the observed variation. It differs from the eigenvalue sum used for the proportion of variance explained by PCA on the dense fitting matrix. We also considered absolute and squared errors on the original scales. An aggregate error in original units is influenced by fields with large numerical ranges and does not provide a clinical tolerance for any one variable.
+
+For the geometry calculation we compared Euclidean distances between the same 200 sampled observation vectors in original and reconstructed standardised space. There were 19,900 distinct unordered pairs. Pearson and rank correlations of these distances assess the arrangement across the sample. For each row we also computed the intersection of its original and reconstructed sets of $K$ nearest neighbours, divided by $K$, and averaged this fraction across the sample for $K=5$ and $10$. The row itself was excluded. Pairs sharing rows are dependent. We treat the correlations and overlaps as descriptions of this sample.
+
+For seven screened vital-sign variables, the denominator was the number of originally observed cells in those fields. The last check counted originally observed in-range values that crossed an exploratory range bound after reconstruction. It can distinguish two approximations with similar aggregate error if their errors occur in different parts of the measurement distribution. No bound was validated as an acceptance threshold for patient care.
+
+\section{Results}
+\subsection{Sparse measurements and evidence for association}
+Across the assembled table, 65.05\% of cells were missing. Table~\ref{tab:fields} shows why a common cutoff imposed very different conditions on different fields. Heart rate had 333 distinct observed values. Lactate had 351, despite being recorded much less often. The number of distinct values alone therefore concealed a substantial difference in frequency of observation. End-tidal carbon dioxide supplied no observed value in this cohort.
+
+\begin{table}[htbp]\centering
+\caption{Measurement availability in selected source fields. Missingness is the percentage of hourly rows without a value.}\label{tab:fields}
+\begin{tabular}{lrr}\toprule Field & Missing (\%) & Distinct observed values \\\midrule
+Heart rate & 7.74 & 333 \\ Oxygen saturation & 12.03 & 143 \\ Temperature & 66.22 & 597 \\ Lactate & 96.57 & 351 \\ Direct bilirubin & 99.85 & 139 \\ Troponin I & 99.88 & 289 \\ End-tidal carbon dioxide & 100.00 & 0 \\\bottomrule\end{tabular}
+\end{table}
+
+Of 861 numerical pairs, 820 supported both coefficients. The 41 unavailable estimates all involved end-tidal carbon dioxide. The pair of intensive care unit indicators had correlations of $-1.0000$ among 404,050 paired observations. The hourly index and ICU length of stay had Pearson $r=0.9905$ and Spearman $\rho=0.9934$ across all 790,215 rows. Both associations have a structural interpretation. They describe the recorded coding and progression of a stay.
+
+Two other pairs concerned laboratory measurements. Direct and total bilirubin had $r=0.9621$ and $\rho=0.9523$ on 892 paired rows. Haematocrit and haemoglobin had $r=0.9620$ and $\rho=0.9578$ on 68,504 rows. The Pearson coefficients agreed to three decimal places but rested on very different numbers of observations. The profile provides grounds to ask a receiving analyst whether both fields are needed. It does not identify which measurement could replace the other for a particular clinical question.
+
+\subsection{What the protected rule retained}
+The 80\% cutoff retained 13 candidate predictors, including ten of the 37 reference numerical fields. Those ten accounted for 6,563,946 of the 7,907,486 originally recorded numerical measurements. With protection, 28 candidate predictors survived, including 25 numerical fields carrying 7,472,665 observations. The difference was 908,719 recorded cells. The two rules thus differed in both the breadth of the retained panel and the quantity of recorded data available for analysis.
+
+\begin{figure}[htbp]\centering\plotfile{retained_fields_and_values}
+\caption{Retention relative to 37 numerical reference fields and 7,907,486 observed numerical cells. M denotes filtering by hourly missingness alone and P denotes the paired protected rule. Each pair of bars uses the same selected fields with different denominators.}\label{fig:ret}\end{figure}
+
+As the cutoff rose, the separation between the two rules narrowed (Fig.~\ref{fig:ret}). At 90\%, filtering retained 16 numerical fields and 90.10\% of observed cells; protection retained 28 fields and 98.11\%. At 95\%, the corresponding results were 26 fields and 97.66\%, and 29 fields and 98.98\%. Even the no-cutoff configuration lost one numerical field while preserving all observed numerical cells. Removing a field with no observations changes the schema without erasing a recorded numerical value.
+
+The sizes of the resulting CSVs put those gains in perspective. Relative to a rewritten 77.55 MB table, the 80\% cutoff produced 51.17 MB and the protected rule produced 66.48 MB. Removing 67.5\% of the 40 candidate predictors therefore saved 34.02\% of the rewritten bytes. A row, its identifiers and its delimiters still had to be represented. Field retention, observation retention and the byte count describe three different effects of the same selection.
+
+\subsection{Accuracy on retained values}
+Figure~\ref{fig:recovery} follows the original feature set across all four feasible dimensions. At two coordinates, PCA recovered 0.259 of the standardised observed variation and the autoencoder recovered 0.444. At sixteen, the corresponding fractions were 0.676 and 0.907. PCA's intrinsic explained-variance ratio at sixteen was 0.685. The small difference from its observed reconstruction score is consistent with the distinct fitting and evaluation denominators.
+
+\begin{figure}[htbp]\centering\plotfile{reconstruction_and_neighbours}
+\caption{Recovered variation and preservation of the five nearest neighbours on the original feature set. Markers indicate the four tested widths. Connecting segments aid comparison between measurements.}\label{fig:recovery}\end{figure}
+
+The gain for the autoencoder at sixteen components extended to raw-scale error. Its observed-cell mean absolute error was 2.488 and its root-mean-square error was 7.751, against 5.257 and 34.466 for PCA. These pooled values mix measurement scales. Their principal use here is to check whether the direction observed on standardised errors also appeared under an alternative aggregation. The agreement does not show that the same method minimised error for every clinical field.
+
+\subsection{Where aggregate scores concealed differences}
+Table~\ref{tab:geo} gives two views of the geometry. At sixteen components the correlations of distances were high for both methods, whereas five-neighbour overlap was only 0.436 for PCA and 0.771 for the autoencoder. Preserving the broad distances between dissimilar rows was easier than identifying exactly the same closest rows. Ties also mattered. In the original sample, 17.5\% of neighbourhoods had a tie at the fifth-neighbour boundary. A small displacement could change membership without a large change in the underlying distance.
+
+\begin{table}[htbp]\centering
+\caption{Distance correlations and mean ten-neighbour overlap on the original feature set. Correlations use the same 19,900 pairs at each width.}\label{tab:geo}
+\begin{tabular}{llrrr}\toprule Model & Width & Pearson & Spearman & Overlap \\\midrule
+PCA & 2 & .645 & .582 & .252 \\ & 4 & .815 & .713 & .271 \\ & 8 & .927 & .864 & .408 \\ & 16 & .982 & .927 & .505 \\\addlinespace
+Autoencoder & 2 & .831 & .808 & .369 \\ & 4 & .877 & .859 & .516 \\ & 8 & .963 & .928 & .730 \\ & 16 & .992 & .975 & .798 \\\bottomrule\end{tabular}
+\end{table}
+
+Range crossings followed a different pattern (Fig.~\ref{fig:range}). At eight coordinates the autoencoder produced 54,805 new flags compared with 10,179 for PCA. At sixteen coordinates the ordering reversed, with 10,216 and 31,454 flags respectively. The smallest models produced comparatively few flags despite their poorer reconstruction scores. A value pulled towards the centre of a distribution can remain inside broad bounds and still differ considerably from its source value.
+
+\begin{figure}[htbp]\centering\plotfile{range_screen}
+\caption{Newly flagged values as a percentage of the range screen's evaluated cells on the original feature set. A flag requires an originally in-range observation and an out-of-range reconstruction. The bounds are exploratory.}\label{fig:range}\end{figure}
+
+\section{Discussion}
+The largest distinction in this cohort was between the fraction of fields carried forward and the fraction of recorded measurements those fields contained. At the strictest tested cutoff, retaining just over a quarter of the numerical fields retained more than four-fifths of recorded numerical cells. A research centre interested chiefly in the common monitoring variables might accept that exchange. A group studying the timing of lactate testing could lose the basis of its analysis. The same storage result can therefore serve one scientific purpose and undermine another.
+
+\subsection{What can be checked against the source}
+The evaluation of imputation usually starts by concealing known observations and using the concealed values as a reference. Recent studies have shown why the choice of missingness mechanism affects such results \cite{Toye,Poette}. In this experiment, concealing additional cells would have changed the question. We wanted to know whether the receiving table could reproduce the evidence available to the sender. Retaining the original mask made this a checkable claim at every observed retained cell. The design leaves accuracy at genuinely missing positions unknown.
+
+There is also a choice of unit when aggregating performance. In an hourly table, a frequently measured variable can contribute many times more terms to a pooled observed-cell score than a rare laboratory variable. Standardisation reduces the effect of differences in physical scale, but it does not give each field the same number of observations. A future evaluation focused on laboratory research could report a separate score for each prespecified field, its observed count and the distribution of errors across patients. The results here supply the counts needed to decide which of those analyses have adequate support.
+
+\subsection{What a compact clinical representation should carry}
+To interpret a recovered table, a receiving team needs the names of retained and excluded fields, the meaning of structural columns, the fitted transformation and the missingness mask. A table of values alone is insufficient: the same numerical result could be an observed value, a value introduced during preprocessing or a reconstruction. Where an omitted field has zero measurements, documenting its absence can be as important for comparability as recording a numerical error for a retained field.
+
+For a team choosing between the fitted representations, the evidence favours the wider autoencoder on the reported global and neighbourhood measures. It also identifies the need to inspect individual variables. A numerical bound is only sensitive to errors that cross that bound. A neighbourhood measure is sensitive to reordering near the boundary, even when broad distances change little. A field-level review could therefore be targeted at variables important to the planned analysis, while a geometry check could be prioritised when the intended analysis groups similar patient-hours.
+
+\subsection{Limits of interpretation}
+The cohort came from one public training set. Different ordering practices and monitoring frequencies could change which fields qualify for protection at the same patient-coverage threshold. The numerical range screen received no independent clinical endorsement. Evaluation used fitted cohort representations and a single seed. The distance analysis used 200 observation vectors, not 200 independent clinical outcomes. Neither the counts of pairwise distances nor the number of hourly rows establishes how well these representations would generalise to an unseen hospital.
+
+The models encoded each row separately. They did not explicitly model trajectories, and the study did not test preservation of a patient-level prediction model. A natural next comparison would fix a downstream question before selecting fields, split by patient, and assess its performance alongside the three observed levels of fidelity. That design could determine whether changes that are large numerically are also consequential for a particular research task.
+
+\section{Conclusion}
+In this sepsis challenge cohort, counting retained observations explained why a strict missingness cutoff could preserve much of the numerical record while removing most candidate predictors. For the surviving fields, a wider autoencoder recovered more observed variation and more local neighbourhood structure than PCA. Neither aggregate measure captured all new range violations. A useful statement of fidelity therefore identifies what was omitted, how accurately retained observations were recovered, and which properties matter to the receiving analyst.
+
+\section*{Data availability and study provenance}
+Training Set A is available from PhysioNet \cite{Reyna2019}. This analysis derives from the author's KNUST thesis. A companion manuscript from the same project studies measured file delivery and recovery after interruption. The present analysis concerns information retained in the records.
+\input{references}
+\end{document}
